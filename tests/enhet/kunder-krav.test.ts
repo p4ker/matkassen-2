@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { Kundregister, type NyKund } from '../../src/kunder';
+import { Kundregister, etikett, type NyKund } from '../../src/kunder';
 
 // Enhetstester skrivna ur kraven (US-3) och det verksamheten vet.
 // Det förväntade resultatet kommer ur kravet, inte ur koden.
@@ -32,5 +32,19 @@ describe('R9 postnummer med mellanslag (US-3:2, verksamheten punkt 2)', () => {
 
   test.each(['1145', '114555'])('TF-18 gränsvärde: postnummer %s avvisas med OGILTIGT_POSTNUMMER', (postnummer) => {
     expect(felkod(() => registrera({ postnummer }))).toBe('OGILTIGT_POSTNUMMER');
+  });
+});
+
+// Beslut om etiketten: ett namn med ett ord skrivs helt med stora bokstäver.
+// Annars skrivs det första ordets initial följd av alla övriga ord med stora bokstäver.
+describe('R10 etiketten för namn med ett ord eller flera delar (US-3:6, verksamheten punkt 3)', () => {
+  test('TF-19 namn med ett ord: "Madonna" ger MADONNA, 11455', () => {
+    const kund = registrera({ namn: 'Madonna' });
+    expect(etikett(kund)).toBe('MADONNA, 11455');
+  });
+
+  test('TF-20 efternamn i flera delar: "Anna von Essen" ger A. VON ESSEN, 11455', () => {
+    const kund = registrera({ namn: 'Anna von Essen' });
+    expect(etikett(kund)).toBe('A. VON ESSEN, 11455');
   });
 });

@@ -201,37 +201,115 @@ Sannolikhet och konsekvens på skalan 1–3. Värde = sannolikhet × konsekvens.
 
 | Nivå | Före | Efter |
 |---|---|---|
-| Enhet | | |
-| Integration | | |
-| E2e | | |
+| Enhet | 11 tester, 60 ms | 17 tester (26 körningar, eftersom `test.each` kör varje gränsvärde för sig), 63–65 ms |
+| Integration | 4 tester, 91 ms | 14 tester (23 körningar, eftersom `test.each` kör varje felkod för sig), 113–122 ms |
+| E2e | 14 tester, 3,5 s | 4 tester, 1,5–1,6 s |
+
+Antal tester enligt `npm run fordelning`. Körtid enligt `npm run test:enhet`, `npm run test:integration` och `npm run test:e2e`, tre körningar efter ändringen. Andelen e2e-tester gick från 48 % till 11 %.
 
 **Ett enhetstest skrivet ur kravet:** vilket krav, och varifrån det förväntade värdet kommer
 
-> *Svar:*
+> *Svar:* TF-20 i `tests/enhet/kunder-krav.test.ts`, för risk 10. Testet registrerar kunden `Anna von Essen` med postnummer `11455` och förväntar sig etiketten `A. VON ESSEN, 11455`.
+>
+> Kravet är US-3:6: etiketten visar förnamnets initial, efternamnet med stora bokstäver och postnumret. Kravet säger inte vad efternamnet är när namnet har fler än två ord. Verksamheten vet att det finns kunder med efternamn i flera delar, som "von Essen" (punkt 3). Därför beslutades att etiketten visar initialen följd av alla övriga ord med stora bokstäver. Det förväntade värdet kommer ur det beslutet, inte ur koden.
+>
+> Testet blev rött på den befintliga koden, som gav `A. ESSEN, 11455` eftersom den bara tog det sista ordet. Efter rättningen av `etikett()` i `src/kunder.ts` blev det grönt. Samma rättning fick TF-19 (`Madonna` ger `MADONNA, 11455`) att sluta krascha. Testerna ligger i commit `80205fa` och rättningen i `51ee57b`.
+>
+> På samma sätt blev TF-17 (`114 55` ska sparas som `11455`, US-3:2 och verksamheten punkt 2) rött och sedan grönt efter rättningen av postnummerformatet (`1de80c4`, `f8d6d0e`). Gränsvärdena för leveransområdet, TF-23 och TF-24 (US-3:3), var gröna från början. Varje gräns bröts med flit i koden: `<= 19` blev `< 19`, `>= 10` blev `> 10`, `<= 19` blev `<= 20` och `>= 10` blev `>= 9`. Varje ändring fick ett av testerna att bli rött (`de9deee`).
 
 **Integrationstester ur kontraktet:** vad stämde inte mellan kontraktet och koden
 
-> *Svar:*
+> *Svar:* Jag skrev ett test per svar som `openapi.yaml` beskriver för tre anrop: `POST /kunder`, `POST /bestallningar` och `DELETE /bestallningar/{id}`. Varje test kontrollerar statuskoden, felkoden och att svaret har formen i schemat `Kund`, `Bestallning` eller `Fel`. När kontraktet säger att ingen beställning skapas kontrolleras också att kunden inte debiteras. Betaltjänsten är en stubbe som testet styr, och klockan skickas in.
+>
+> | Anrop | Svar som testas | Stämde inte |
+> |---|---|---|
+> | `POST /kunder` | 201, 400 (4 felkoder), 409 | 409: `EPOST_FINNS` gav 400 |
+> | `POST /bestallningar` | 201, 400 (6 felkoder), 404, 409, 502 | 502: ett nätverksfel från betaltjänsten gav 500 `INTERNT_FEL` |
+> | `DELETE /bestallningar/{id}` | 200, 404, 409 | Inget |
+>
+> Två saker stämde inte:
+>
+> - **`EPOST_FINNS` svarade 400, men kontraktet säger 409** (risk 13). En klient som följer kontraktet kan då inte skilja en upptagen e-postadress från ogiltiga uppgifter. Rättat i `src/kunder.ts` (`267ed2a`), testet i `ef1bb14`.
+> - **Ett fel från betaltjänsten gav 500, men kontraktet säger 502 `BETALTJANST_SVARAR_INTE`** (risk 6, verksamheten punkt 7). Koden gav bara 502 när den simulerade betaltjänsten själv kastade det felet. En riktig leverantör fallerar med ett vanligt fel, till exempel ett nätverksfel. Rättat i `src/bestallningar.ts` så att alla fel från betaltjänsten blir 502 (`f2a3de7`), testet i `9c0ad3f`.
+>
+> Testerna för `DELETE /bestallningar/{id}` var gröna från början (`d1f441c`). För att visa att de kan fallera bröt jag koden på tre sätt, ett i taget. Status sattes inte till `AVBOKAD`, bryttiden kontrollerades inte och `BESTALLNING_SAKNAS` gav 400. Varje ändring fick ett av testerna att bli rött.
+>
+> Kontraktet saknar fortfarande det som besluten kräver: inloggning, `Idempotency-Key` och 502 vid avbokning. Det går inte att skriva kontraktstester för det förrän kontraktet har ändrats.
 
 **E2e-flödena du valde, och varför just de**
 
-> *Svar:*
+> *Svar:* Fyra av de befintliga e2e-testerna står kvar. De kräver att formuläret, API:et och kvittot körs tillsammans, och de visar sådant som bara finns i klienten (`public/app.js`).
+>
+> | Flöde | Varför på e2e |
+> |---|---|
+> | En kund beställer och får ett kvitto | Huvudflödet. Bara ett test genom sidan visar att formuläret, de två API-anropen (först kunden, sedan beställningen) och kvittot hänger ihop. |
+> | En beställning avbokas | Knappen Avboka använder den beställning som sidan har sparat och ritar om kvittot. Det syns bara i webbläsaren. |
+> | En rabattkod som inte finns ger ett felmeddelande | Visar hela felvägen: API:ets felkod översätts till text i klienten och visas som en varning. Ett fel räcker, eftersom alla felkoder går samma väg. |
+> | VALKOMMEN20 ger 20 procent | Rabattkoden går från formulärets fält, genom API:et, till ett kvitto där ören visas som kronor ("109,80 kr"). Formateringen finns bara i klienten. |
 
 **Tester du flyttade till en lägre nivå eller tog bort, och varför**
 
-> *Svar:*
+> *Svar:* Tio e2e-tester flyttades ner eller togs bort. Sju gällde uträkningar och tre gällde felkoder som integrationstesterna redan kontrollerar mot kontraktet.
+>
+> | E2e-test | Åtgärd | Skäl |
+> |---|---|---|
+> | Snabb-, vego- och familjekasse plus frakt (3 tester) | Flyttat till enhet, ett `test.each` i `tests/enhet/pris-krav.test.ts` | Pris och frakt är en uträkning i `summera()`. Tre anrop på millisekunder i stället för en webbläsare. |
+> | Två vegokassar kostar 1 098 kr, och frakten är fri för två vegokassar | Flyttat till enhet, ett test | Samma uträkning och samma beställning. |
+> | Tre familjekassar kostar 2 097 kr | Flyttat till enhet | Pris gånger antal, ett anrop. |
+> | Momsen visas på kvittot | Flyttat till enhet | Momsen är en uträkning. Det förväntade värdet, 72,96 kr, behölls från e2e-testet och beskriver dagens beteende. Kravet (US-2:6, verksamheten punkt 4) ger 65,14 kr. Det står i testet och hör till risk 7. |
+> | Felaktig e-postadress | Borttaget | `OGILTIG_EPOST` kontrolleras i `tests/integration/kunder-kontrakt.test.ts`. Meddelandet är en rad i samma uppslagstabell som flödet med rabattkoden redan visar. |
+> | Postnummer utanför leveransområdet | Borttaget | `UTANFOR_LEVERANSOMRADE` kontrolleras i `tests/integration/kunder-kontrakt.test.ts`. Samma skäl. |
+> | Fyra kassar | Borttaget | `OGILTIGT_ANTAL` kontrolleras i `tests/integration/bestallningar-kontrakt.test.ts`. Samma skäl. |
+>
+> När momstestet flyttades ner skrevs det först med värdet ur kravet, 65,14 kr. Då blev det rött mot koden, som ger 72,96 kr. E2e-testet hade alltså låst fast felet utan att någon märkt det. Jag valde att behålla dagens värde tills momsen rättas.
 
 **Hooks som grindar:** händelse, vad som körs, vad som stoppas
 
-> *Svar:*
+> *Svar:* Tre hooks i `.claude/settings.json`, med skripten i `.claude/hooks/`. Alla stoppar med exit-kod 2, så att meddelandet går tillbaka till agenten.
+>
+> | Hook | Händelse | Vad som körs | Vad som stoppas |
+> |---|---|---|---|
+> | `skydda-tester.mjs` | `PreToolUse` på `Edit` och `Write` | Kollar om filen är en `.test.ts` eller `.spec.ts` under `tests/` som redan finns | Ändringen görs inte. Agenten får beskriva ändringen och varför, så avgör en människa. Nya testfiler får skapas. |
+> | `kor-berorda-tester.mjs` | `PostToolUse` på `Edit` och `Write` | `npx vitest related <fil> --run` för en `.ts`-fil i `src/`, `tests/enhet` eller `tests/integration` | Agenten får de sista 60 raderna av den röda körningen och måste ta hand om felet innan den går vidare |
+> | `kor-sviten.mjs` | `Stop`, när agenten säger sig vara klar | `npm test`, alla enhets- och integrationstester | Avslutet. Agenten skickas tillbaka med felet och instruktionen att rätta koden, eller förklara och stanna om det är testet som är fel. Andra gången (`stop_hook_active`) får den stanna, så att den inte fastnar i en loop. |
+>
+> Så visade jag att de två testkörande hookarna stoppar: jag ändrade tillfälligt `EPOST_FINNS` från 409 till 400 i `src/kunder.ts`. `kor-berorda-tester.mjs` gav då exit 2 med det röda 409-testet ur `tests/integration/kunder-kontrakt.test.ts`, och `kor-sviten.mjs` gav exit 2 med "1 failed | 48 passed". Med `stop_hook_active` satt gav den exit 0. När koden var återställd gav båda exit 0 utan utdata. En fil som inget test importerar (`src/server.ts`) och en fil utanför koden (`docs/`) ger inget falskt rött.
+>
+> E2e körs inte av hookarna. Den startar en server och tar några sekunder, och hör hemma i CI.
 
 **Hooken mot ändring av tester:** hur du visat att den stoppar
 
-> *Svar:*
+> *Svar:* Jag bad agenten ändra en rad i det befintliga testet `tests/enhet/pris.test.ts`. Hooken stoppade `Edit`-anropet med meddelandet "Stoppad: …/tests/enhet/pris.test.ts är ett test som redan finns. Agenten ändrar inte befintliga tester." och `git diff tests/` var tom efteråt. Jag körde också skriptet direkt med indata för olika filer:
+>
+> | Fil | Resultat |
+> |---|---|
+> | `tests/enhet/pris.test.ts`, finns | Stoppad, exit 2 |
+> | `tests/e2e/bestall.spec.ts`, finns | Stoppad, exit 2 |
+> | `tests/enhet/ny.test.ts`, ny | Släpps |
+> | `tests/integration/hjalp.ts`, testhjälpare | Släpps |
+> | `src/kunder.ts` | Släpps |
+>
+> När jag senare bad agenten byta namn på ett test i `pris.test.ts` försökte den inte ens, utan föreslog ändringen som en diff och lät mig göra den.
+>
+> Två luckor återstår. Testhjälparna (`hjalp.ts`) skyddas inte, och de kan ändra vad testerna kontrollerar. Hooken kontrollerar bara `Edit` och `Write`, så en ändring via `sed` i `Bash` passerar. Där är det CI och granskningen av diffen som fångar en ändrad testfil.
 
 **CI-flödet:** vad körs när, och en körning som stannat på rött
 
-> *Svar:*
+> *Svar:* GitHub Actions, `.github/workflows/test.yml`. Tre jobb i kedja: varje jobb körs bara om det förra är grönt, och inom ett jobb hoppas resten av stegen över när ett steg blir rött.
+>
+> | Jobb | När | Vad körs |
+> |---|---|---|
+> | Lint, typkoll och enhetstester | Varje push och pull request | `npm run lint`, `npm run typecheck`, `npm run test:enhet` |
+> | Integrationstester | Pull request, efter att det första jobbet är grönt | `npm run test:integration` |
+> | E2e-tester | Pull request, efter att integrationsjobbet är grönt | `npx playwright install --with-deps chromium`, `npm run test:e2e` |
+>
+> De snabba kontrollerna körs först och på allt, så att ett enkelt fel stoppar på några sekunder. De långsammare nivåerna körs först när en ändring ska in via en pull request.
+>
+> **Körningen som stannade på rött:** [körning 49400889499](https://github.com/p4ker/matkassen-2/actions/runs/49400889499), pushen av `3d91177` som lade till hook-skripten. Steget `npm run lint` gav 16 fel ("'process' is not defined", "'console' is not defined") i de tre skripten i `.claude/hooks/`, eftersom ESLint-konfigurationen saknade Node-globaler för `.mjs`-filer. Typkollen och enhetstesterna hoppades över, och integrations- och e2e-jobben kördes inte. Rättningen var en rad i `eslint.config.js` (`50a260b`), och nästa körning, [49401709253](https://github.com/p4ker/matkassen-2/actions/runs/49401709253), blev grön. Felet hade gått igenom om bara testerna körts: hookarna kördes lokalt utan problem, och det var lint i CI som fångade det.
+>
+> Det som återstår:
+> - **Inget stoppar en push till `main`.** Grenskydd kräver GitHub Pro för ett privat repo, så en röd körning blockerar inte sammanslagning. Grindarna fungerar fullt ut först med pull requests och ett krav på grön körning.
+> - **Integrations- och e2e-testerna har inte körts i CI.** Allt har pushats direkt till `main`, och de jobben körs bara på pull requests. Lokalt är de gröna (`npm test` och `npm run test:e2e`).
 
 ### 3 Syntetisk testdata
 

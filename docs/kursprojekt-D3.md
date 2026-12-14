@@ -193,7 +193,7 @@ Sannolikhet och konsekvens på skalan 1–3. Värde = sannolikhet × konsekvens.
 > - `docs/teststrategi.md`: riskmatris, gränsvärden, testfall, det vi inte testar och frågor till verksamheten med svar.
 > - `docs/krav-verksamheten.md`: det verksamheten vet, punkt 1–8.
 > - `.claude/skills/testplan/SKILL.md`: skillen som agenten använde för att ta fram risker och testfall.
-> - Commit: *(fylls i när filerna är committade)*
+> - Commits: `d427f5a` (teststrategin), `a139ea1` (skillen och det verksamheten vet) och `1947a77` (alla risker och testfall, underlag för urvalet).
 
 ### 2 Tre nivåer och grindar
 

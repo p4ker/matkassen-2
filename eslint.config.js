@@ -26,6 +26,12 @@ export default tseslint.config(
     },
   },
   {
+    files: ['.claude/hooks/**/*.mjs'],
+    languageOptions: {
+      globals: { process: 'readonly', console: 'readonly' },
+    },
+  },
+  {
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },

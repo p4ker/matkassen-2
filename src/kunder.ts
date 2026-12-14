@@ -16,7 +16,8 @@ export type NyKund = {
 };
 
 const EPOSTFORMAT = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const POSTNUMMERFORMAT = /^\d{5}$/;
+/** Fem siffror. Kunder skriver ofta "114 55", så ett mellanslag efter tredje siffran godtas. */
+const POSTNUMMERFORMAT = /^\d{3} ?\d{2}$/;
 
 /** Matkassen levererar till postnummer som börjar på 10 till 19. */
 export function arILeveransomrade(postnummer: string): boolean {
@@ -31,11 +32,12 @@ export class Kundregister {
   registrera(ny: NyKund): Kund {
     const namn = (ny.namn ?? '').trim();
     const epost = (ny.epost ?? '').trim().toLowerCase();
-    const postnummer = ny.postnummer ?? '';
+    const angivetPostnummer = String(ny.postnummer ?? '').trim();
 
     if (namn === '') throw new Fel('NAMN_SAKNAS', 400);
     if (!EPOSTFORMAT.test(epost)) throw new Fel('OGILTIG_EPOST', 400);
-    if (!POSTNUMMERFORMAT.test(postnummer)) throw new Fel('OGILTIGT_POSTNUMMER', 400);
+    if (!POSTNUMMERFORMAT.test(angivetPostnummer)) throw new Fel('OGILTIGT_POSTNUMMER', 400);
+    const postnummer = angivetPostnummer.replace(' ', '');
     if (!arILeveransomrade(postnummer)) throw new Fel('UTANFOR_LEVERANSOMRADE', 400);
     if (this.hittaViaEpost(epost)) throw new Fel('EPOST_FINNS', 400);
 

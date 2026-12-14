@@ -48,3 +48,13 @@ describe('R10 etiketten för namn med ett ord eller flera delar (US-3:6, verksam
     expect(etikett(kund)).toBe('A. VON ESSEN, 11455');
   });
 });
+
+describe('R12 gränsen för leveransområdet 10–19 (US-3:3)', () => {
+  test.each(['09999', '20000'])('TF-23 gränsvärde: postnummer %s avvisas med UTANFOR_LEVERANSOMRADE', (postnummer) => {
+    expect(felkod(() => registrera({ postnummer }))).toBe('UTANFOR_LEVERANSOMRADE');
+  });
+
+  test.each(['10000', '19999'])('TF-24 gränsvärde: postnummer %s godtas', (postnummer) => {
+    expect(registrera({ postnummer }).postnummer).toBe(postnummer);
+  });
+});

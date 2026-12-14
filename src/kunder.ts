@@ -74,9 +74,11 @@ export const standardregister = new Kundregister();
 /**
  * Texten som skrivs på kassens etikett: förnamnets initial, efternamnet
  * med stora bokstäver och postnumret. Exempel: "A. SVENSSON, 11455".
+ * Ett namn med ett ord skrivs helt med stora bokstäver ("MADONNA, 11455").
+ * Annars följs initialen av alla övriga ord ("A. VON ESSEN, 11455").
  */
 export function etikett(kund: Kund): string {
-  const [fornamn, ...resten] = kund.namn.split(' ');
-  const efternamn = resten[resten.length - 1];
-  return `${fornamn[0].toUpperCase()}. ${efternamn.toUpperCase()}, ${kund.postnummer}`;
+  const [fornamn, ...resten] = kund.namn.trim().split(/\s+/);
+  if (resten.length === 0) return `${fornamn.toUpperCase()}, ${kund.postnummer}`;
+  return `${fornamn[0].toUpperCase()}. ${resten.join(' ').toUpperCase()}, ${kund.postnummer}`;
 }

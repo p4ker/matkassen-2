@@ -45,7 +45,7 @@ export class Bestallningar {
     const procent = rabattprocent(ny.rabattkod, tidigare, nu);
     const summering = summera(kasse, ny.antal, procent);
 
-    const kvitto = await this.betaltjanst.debitera(kund.id, summering.attBetalaOre);
+    const kvitto = await this.debitera(kund.id, summering.attBetalaOre);
 
     const bestallning: Bestallning = {
       id: `b-${this.nastaNummer++}`,
@@ -68,6 +68,20 @@ export class Bestallningar {
     );
 
     return bestallning;
+  }
+
+  /**
+   * Betaltjänsten ligger hos en annan leverantör och kan fallera på många sätt,
+   * till exempel med ett nätverksfel. Enligt kontraktet ska kunden då få
+   * BETALTJANST_SVARAR_INTE (502), och ingen beställning skapas.
+   */
+  private async debitera(kundId: string, beloppOre: number) {
+    try {
+      return await this.betaltjanst.debitera(kundId, beloppOre);
+    } catch (fel) {
+      if (fel instanceof Fel) throw fel;
+      throw new Fel('BETALTJANST_SVARAR_INTE', 502);
+    }
   }
 
   async avboka(id: string, nu: Date): Promise<Bestallning> {

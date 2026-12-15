@@ -424,31 +424,49 @@ Hela bedömningen finns i `docs/dataskydd.md`.
 
 *För varje test som inte kunde fallera eller hade fel facit: testets namn, vad som var fel, hur du upptäckte det och hur det ser ut nu.*
 
+Agenten granskade `tests/enhet` utan att ändra något och pekade ut fyra tester som inte kunde bli röda och två som bara kunde bli röda på få sätt. Varje påstående kontrollerades genom att bryta raden i koden, köra `npm test` och återställa filen. Omskrivningarna skrev agenten som förslag. Hooken `skydda-tester` stoppade ändringar i befintliga filer, så jag lade in dem själv. Varje omskrivet test har visats bli rött när raden bryts.
+
 | Test | Vad som var fel | Hur det upptäcktes | Hur det ser ut nu |
 |---|---|---|---|
-| | | | |
+| `pris.test.ts`: "noll kassar går inte att beställa" | Kontrollen stod i `catch` och kördes bara när koden redan sa nej. | Agentens granskning. Kontrollen av antal i `delsumma` (`src/pris.ts` rad 31–33) togs bort: testet var grönt. Bara ett integrationstest med 4 kassar blev rött. 8 mutanter på raden överlevde. | `toThrow('OGILTIGT_ANTAL')` (US-1:2), plus det nya testet "fyra kassar går inte att beställa". Båda blir röda när kontrollen tas bort. |
+| `pris.test.ts`: "en beställning går att summera" | Kontrollerade bara `toBeDefined()`, alltså att det kom ett kvitto. | Agentens granskning. `summera` fick ge 0 kr att betala: 7 andra tester blev röda, det här var grönt. | "en vegokasse summeras till 608 kr, varav 65,14 kr moms": kvittot jämförs fält för fält med belopp ur US-2. Rött när att betala blir 0 kr och när momsen räknas med `/ 100`. |
+| `bestallningar.test.ts`: "kunden debiteras när beställningen läggs" | Anropade sin egen `vi.fn()` och fick svaret den själv bestämt. Ingen kod i `src/` kördes. | Agentens granskning. Debiteringen i `lagg()` (`src/bestallningar.ts` rad 48) togs bort: testet var grönt, 3 integrationstester blev röda. | En riktig `Bestallningar` med en betaltjänst som antecknar debiteringen. Kräver en debitering på 60800 öre (US-2). Rött utan debitering och när delsumman debiteras i stället. |
+| `pris.test.ts`: "momsen räknas på beloppet" | Facit räknades med kodens egen formel, `/ 100`. Testet följde med koden. | Agentens granskning. Blev rött när momsen rättades till kravet. | "549 kr inklusive moms innehåller 58,82 kr i moms", facit 5882 ur verksamheten punkt 4. Rött när momsen räknas med `/ 100`. |
+| `pris-krav.test.ts`: "en vegokasse med frakt, 608,00 kr, visar 72,96 kr i moms (dagens beteende)" | Fel facit: 72,96 kr är dagens fel, kravet är 65,14 kr (US-2:6). | Känt sedan arbete 2 (risk R7). Momsen i `momsDel()` rättades till `× 12 / 112`. | "… visar 65,14 kr i moms", facit 6514. Rött när momsen räknas med `/ 100`. |
+| `kunddata.test.ts`: "varje beställning pekar på en kund som finns" | Kontrollerar generatorn i `verktyg/`, inte `src/`. Kan inte bli rött av en ändring i systemet. | Agentens granskning. | Oförändrat. Testet vaktar testdatans relation, inte en regel i systemet. |
+
+Kontroll av ett test som ska kunna bli rött: med frakten alltid 59 kr blev 4 tester röda, bland dem egenskapstestet "ingen beställning på 800 kr eller mer betalar frakt" i `kunddata.test.ts`.
 
 | Mutationspoäng före | Mutationspoäng efter | Mutanter som fortfarande överlever |
 |---|---|---|
-| | | |
+| 65,08 % (41 av 63 dödade, 19 överlevde, 3 utan täckning) | 89,06 % (57 av 64 dödade, 5 överlevde, 2 utan täckning) | Rabattgränsen `procent < 0 \|\| procent > 100` i `rabatt()`, `src/pris.ts`: 5 överlevde och 2 utan täckning |
+
+Efter omskrivningarna ovan var poängen 78,13 %. Resten kom från `tests/enhet/pris-mutanter.test.ts`, som agenten skrev med uppdraget att varje förväntat resultat ska räknas ur kraven. Den testar kassarnas namn och pris (tabellen i US-2), `OKAND_KASSE` (`openapi.yaml`) och rabatt före frakt: två snabbkassar med 20 % rabatt blir 640 kr och betalar frakt, två vegokassar med 20 % blir 878,40 kr och får fri frakt (US-2:2, US-2:5). Jag kontrollerade uträkningarna i testets kommentarer mot kraven. Koden gjorde det kravet säger, så inget nytt test var rött.
 
 **En överlevande mutant du valde att lämna, och varför**
 
-> *Svar:*
+> *Svar:* Rabattgränsen i `rabatt()`: `if (procent < 0 || procent > 100) throw new Fel('OGILTIG_RABATT', 400)`. Fem mutanter överlever och två saknar täckning, alla på den raden. Inget krav säger vilka procentsatser en rabattkod får ha, och `OGILTIG_RABATT` står inte bland felkoderna i `openapi.yaml`. Procentsatsen kommer aldrig från kunden utan från rabattkoderna, som har 10, 15 och 20 procent, så raden går inte att nå genom API:et. Ett test för 0, 100 eller 101 procent skulle räkna sitt facit ur koden. Frågan till verksamheten är vilka procentsatser en rabattkod får ha.
 
 #### Instabila tester
 
 *För varje test: hur ofta det var rött, orsaken, hur du visade orsaken och vad du gjorde.*
 
+Mätt 2026-12-15 med `npm run upprepa -- 20 <testfil>`, i fast ordning och i slumpad ordning (`--sequence.shuffle`). Agenten läste testerna och koden och föreslog orsakerna. Varje orsak prövades genom att hålla fast det som varierar, i kopior av testet utanför repot.
+
 | Test | Andel röda | Orsak | Hur orsaken visades | Åtgärd |
 |---|---|---|---|---|
-| | | | | |
+| `avisering.test.ts`: kunden får ett meddelande när beställningen är lagd | 4 av 20 (fast), 10 av 20 (slumpad) | Tid. `lagg()` väntar inte på meddelandet, som tar 60–140 ms. Testet väntar fast 120 ms. | Meddelandet låst till 60–110 ms: 0 av 20 röda. Låst till 125–140 ms: 20 av 20 röda. | Karantän |
+| `betalning.test.ts`: en beställning blir betald och får en betalningsreferens | 2 av 20 (fast), 3 av 20 (slumpad) | Externt beroende. Den simulerade betaltjänsten svarar inte i 15 % av anropen. | `felandel: 0`: 0 av 20 röda. `felandel: 1`: 20 av 20 röda. | Karantän |
+| `kundregister.test.ts`: kunden går att hitta via sin e-postadress | 0 av 20 (fast), 9 av 20 (slumpad) | Delat tillstånd. Tre tester delade `standardregister`. Test två och tre byggde på att test ett hade körts först. | Varje test kört ensamt: test två och tre röda 5 av 5, test ett 0 av 5. Med fast seed: seed 1 grönt, seed 2 och 3 röda. | Rättat: `tests/enhet/kundregister.test.ts`, där varje test skapar sitt eget register. Efter: 0 av 20 i slumpad ordning. I fast ordning var första mätningen 1 av 20 röd, som inte gick att få fram igen (0 av 40 och 0 av 20 i nya mätningar). Den gamla filen är borttagen. |
 
 **Karantän:** test, orsak, ansvarig och senaste datum för åtgärd
 
 | Test | Orsak | Ansvarig | Senaste datum |
 |---|---|---|---|
-| | | | |
+| `tests/instabila/avisering.test.ts` | Väntar fast tid, 120 ms, på ett meddelande som tar 60–140 ms | Patrik Åkerlund | 2026-12-29 |
+| `tests/instabila/betalning.test.ts` | Externt beroende: den simulerade betaltjänsten svarar inte i 15 % av anropen | Patrik Åkerlund | 2026-12-29 |
+
+Listan med regler och föreslagen rättning finns i `docs/karantan.md`. Testerna i karantän körs med `npm run test:instabila`, inte med `npm test`.
 
 ### 5 Incidentanalys
 

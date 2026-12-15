@@ -35,6 +35,25 @@ const KANTFALL: Array<(kund: Testkund) => Testkund> = [
   (k) => ({ ...k, allergier: ALLERGIER, kantfall: 'alla allergier' }),
   (k) => ({ ...k, postnummer: '10000', kantfall: 'lägsta postnumret i området' }),
   (k) => ({ ...k, postnummer: '19999', kantfall: 'högsta postnumret i området' }),
+
+  // Egna kantfall, utöver dem i föreläsningens exempel.
+
+  // Namnet får vara högst 100 tecken. Verksamhetens svar på frågan om största längd,
+  // risk R3.11 och TF-3.35 i docs/teststrategi-komplett.md. Ett långt efternamn i flera
+  // delar med bindestreck, kapat till exakt 100 tecken.
+  (k) => {
+    const fornamn = faker.person.firstName();
+    const delar = Array.from({ length: 12 }, () => faker.person.lastName()).join('-');
+    const namn = `${fornamn} ${delar}`.slice(0, 100).replace(/-$/, 'a');
+    return { ...k, namn, kantfall: 'namn med exakt 100 tecken' };
+  },
+  // Förnamnets initial ska stå med stor bokstav på etiketten (US-3:6). Svenska kunder
+  // har namn som börjar på Å, Ä och Ö, och de bokstäverna ligger utanför a–z.
+  (k) => ({
+    ...k,
+    namn: `${faker.helpers.arrayElement(['Åsa', 'Åke', 'Örjan', 'Östen', 'Ängla'])} ${faker.person.lastName()}`,
+    kantfall: 'förnamn som börjar på Å, Ä eller Ö',
+  }),
 ];
 
 export function generera(antal: number, seed: number) {

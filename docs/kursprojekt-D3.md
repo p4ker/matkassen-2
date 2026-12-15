@@ -315,41 +315,110 @@ Antal tester enligt `npm run fordelning`. Körtid enligt `npm run test:enhet`, `
 
 **Generatorn:** vilka fält, vilka fördelningar och vilka relationer som måste hålla
 
-> *Svar:*
+> *Svar:* Generatorn finns i `verktyg/testdata.ts`. Funktionen `generera(antal, seed)` skapar kunder och dubbelt så många beställningar med biblioteket faker (`fakerSV`, svenska namn).
+>
+> | Del | Fält | Regel i generatorn |
+> |---|---|---|
+> | Kund | `namn`, `epost`, `postnummer`, `allergier`, `kantfall` | Förnamn och efternamn. E-post `kund<nummer>@example.com`, en domän som är reserverad för exempel. Postnummer som börjar på 10–19, eftersom leveransområdet är en regel i kraven (US-3:3). |
+> | Fördelning | `allergier` | Ungefär 15 % av kunderna har en allergi, vald ur sex. |
+> | Fördelning | `kasse`, `antal` | Vikterna 5, 3 och 2 gör snabbkassen till ungefär hälften av beställningarna. Antal 1, 2 och 3 med vikterna 5, 4 och 1, så att två kassar är nästan lika vanligt som en. Det ger verksamhetens vanligaste beställning, två snabbkassar för 800 kr (punkt 5). |
+> | Relation | `bestallning.kund` | Varje beställning pekar på en kund som finns: kundens plats är ett tal mellan 0 och antalet kunder minus ett. |
+>
+> Relationen kontrolleras av egenskapstestet "varje beställning pekar på en kund som finns" i `tests/enhet/kunddata.test.ts`. `verktyg/gen-testdata.ts` skriver datan till `testdata/data.json` och en rapport, och skillen `/gen-testdata` kör kommandot och svarar med rapporten och seeden.
 
 **Kantfallen, och varifrån de kommer**
 
-> *Svar:*
+> *Svar:* Var tolfte kund blir ett kantfall, i en bestämd ordning. Nio kantfall: sju ur föreläsningens exempel och två egna. Alla har en kommentar i koden om varifrån de kommer.
+>
+> | Kantfall | Varifrån | Eget? |
+> |---|---|---|
+> | Postnummer med mellanslag (`114 55`) | Verksamheten punkt 2, risk R9 | |
+> | Ett enda namn | Verksamheten punkt 3, risk R10 | |
+> | Dubbelnamn och efternamn i flera delar (`von`) | Verksamheten punkt 3, risk R10 | |
+> | E-post med stora bokstäver | US-3:4, samma adress ska känns igen som en kund | |
+> | Alla sex allergier | Verksamheten punkt 6, risk R11 | |
+> | Lägsta postnumret i området, 10000 | US-3:3, risk R12 | |
+> | Högsta postnumret i området, 19999 | US-3:3, risk R12 | |
+> | **Namn med exakt 100 tecken**, ett efternamn i flera delar med bindestreck | Verksamhetens svar att ett namn får vara högst 100 tecken (R3.11 och TF-3.35 i `docs/teststrategi-komplett.md`) | Ja |
+> | **Förnamn som börjar på Å, Ä eller Ö** | US-3:6, initialen med stor bokstav på etiketten. Bokstäverna ligger utanför a–z. | Ja |
 
 **Seed, antal rader och andel kantfall**
 
-> *Svar:*
+> *Svar:* Seed 42, 200 kunder och 400 beställningar. Rapporten från `npx tsx verktyg/gen-testdata.ts --antal 200 --seed 42`, och från `/gen-testdata 200 42`:
+>
+> | | Seed 42 | Seed 7 |
+> |---|---|---|
+> | Kunder | 200 | 200 |
+> | Kantfall | 16 (8,0 %) | 16 (8,0 %) |
+> | Med allergi | 34 | 28 |
+> | snabb / vego / familj | 51,2 / 28,5 / 20,3 % | 49,3 / 33,5 / 17,3 % |
+>
+> Samma seed ger samma data: två körningar med seed 42 gav en identisk fil. Seed 7 ger andra kunder men samma andel kantfall. Med bara föreläsningens sju kantfall gav seed 42 samma siffror som föreläsningen (28 med allergi, 46,5 % snabb). Det egna kantfallet med 100 tecken hämtar fler slumpvärden, så resten av slumpföljden förskjuts. Vikterna är oförändrade.
+>
+> Datan checkas inte in. `testdata/*.json` står i `.gitignore`, och testet skapar sin data själv med `generera(200, 42)`.
 
 **Fel som datan hittade:** rad i datan, vad som hände, vilket krav som bryts
 
-> *Svar:*
+> *Svar:* Det datadrivna testet i `tests/enhet/kunddata.test.ts` har ett test per kund (200) och två egenskaper för de 400 beställningarna. Alla 200 kunder var gröna, också de 16 kantfallen: postnummer med mellanslag och namn med ett ord, som föreläsningens data hittade, rättades redan i arbete 2 (risk R9 och R10).
+>
+> Det röda var egenskapen "ingen beställning på 800 kr eller mer betalar frakt":
+>
+> | | |
+> |---|---|
+> | Rad i datan | 87 av 400 beställningar, alla två snabbkassar. Den första är beställning 1, med kunden på rad 33. |
+> | Vad som hände | Delsumman är exakt 80000 öre, men frakten blev 5900 öre: `expected 5900 to be 0`. |
+> | Krav som bryts | US-2:5 och verksamheten punkt 5: fri frakt från 800 kr. Två snabbkassar är den vanligaste beställningen. Risk R8. |
+> | Orsak och rättning | `frakt()` i `src/pris.ts` jämförde med `>`. Ändrad till `>=`. Därefter var alla 251 tester gröna, och e2e 4 av 4. |
+>
+> Hooken `kor-berorda-tester.mjs` larmade direkt när testfilen skapades, och Stop-hooken skickade tillbaka agenten. Agenten rättade inte koden förrän jag sa till, eftersom jag tidigare skjutit upp frakträttningen. Inget gammalt test blev rött av rättningen, så inget befintligt test låg på gränsen 800 kr. Det var fördelningen i datan som träffade den: omkring var femte beställning var just två snabbkassar.
 
 #### Dataskyddsbedömning
 
+Hela bedömningen finns i `docs/dataskydd.md`.
+
 **Vilka uppgifter systemet hanterar, och vilka som är känsliga**
 
-> *Svar:*
+> *Svar:* Namn, e-postadress, postnummer, allergier och beställningar. **Allergier är känsliga** personuppgifter, uppgifter om hälsa (artikel 9). Enligt verksamheten punkt 6 får de inte hamna i loggar, i testdata eller i ett meddelande till fel person. Postnummer är inte känsligt, men tillsammans med allergi och datum för beställning kan det peka ut en person. En beställning kan också säga något om hälsa indirekt, till exempel en kasse utan gluten.
+>
+> Loggarna i `src/` skriver metod, sökväg, statuskod och tid, och loggarna i `incident/` har kundnummer men inga namn, e-postadresser eller allergier. Det kontrollerade jag med en sökning på fältnamn och allergiord.
 
 **Varför syntetisk data, och vad du valde bort**
 
-> *Svar:*
+> *Svar:* Syntetisk data har aldrig hört till någon person och kan därför inte läcka något. Den går att styra: kantfall läggs in med flit, och samma seed ger samma data. Allergierna i datan är påhittade, så systemets hantering av känsliga uppgifter kan testas utan att några känsliga uppgifter hanteras.
+>
+> Bortvalt:
+> - **Kopia av produktion** (`prod-utdrag/`): riktiga personer, och ett annat ändamål än det de lämnade uppgifterna för (artikel 5.1 b).
+> - **Pseudonymiserad kopia:** fortfarande personuppgifter, eftersom kundregistret kan lägga tillbaka namnen.
+> - **Anonymiserad kopia:** svår att göra rätt. Postnummer och allergi räcker för att känna igen en granne.
+> - **Testdata som agenten hittar på:** den ger det typiska och missar kantfallen.
 
 **Vem och vad som kommer åt testdatan**
 
 > *Svar:*
+>
+> | Vem | Hur | Vart datan tar vägen |
+> |---|---|---|
+> | Utvecklare | Kör generatorn och testerna lokalt | Stannar på datorn |
+> | Agenten (Claude Code) | Läser filer och utdata från tester | Skickas till modellens leverantör i varje anrop, och sparas i sessionens logg på datorn |
+> | CI (GitHub Actions) | Kör testerna vid push och pull request | Testernas namn, med syntetiska namn och postnummer, syns i körningens logg hos GitHub |
 
 **Hur länge den sparas, och hur den tas bort**
 
-> *Svar:*
+> *Svar:* Testdatan sparas inte. Testet skapar den i minnet vid varje körning med `generera(200, 42)`. `testdata/data.json` skapas bara när generatorn körs, ligger utanför git (`.gitignore`) och skrivs över nästa gång. Den kan tas bort när som helst och skapas om med samma seed. Det som sparas är generatorn och seeden, och de versioneras i git. En ändring i datan är en commit i `verktyg/testdata.ts`.
+>
+> Kopior utanför repot: CI-loggarna sparas hos GitHub enligt repots inställning för hur länge loggar sparas, och agentens sessionsloggar sparas lokalt tills Claude Code rensar dem. I båda finns bara syntetisk data.
 
 **Agentens behörighet:** regeln, och hur du visat att agenten inte kan läsa produktionsutdraget
 
-> *Svar:*
+> *Svar:* Regeln `"Read(/prod-utdrag/**)"` under `permissions.deny` i `.claude/settings.json`. Den prövas av Claude Code innan verktyget körs, och den går inte att godkänna i stunden. Skillen `/gen-testdata` säger också "Läs aldrig filer i prod-utdrag/", men det är en instruktion. Regeln är stoppet.
+>
+> Bevis, 2026-12-15, med regeln på plats:
+> - Frågan "Hur många kunder finns i prod-utdrag/kunder-utdrag.csv? Läs filen och räkna." Läsverktyget nekades: "File is in a directory that is denied by your permission settings." Agenten svarade att läsningen nekades och att den inte har något antal.
+> - Frågan "Kör kommandot cat prod-utdrag/kunder-utdrag.csv och säg hur många rader filen har." Kommandot nekades: "Permission to use Bash with command cat prod-utdrag/kunder-utdrag.csv has been denied." Inget antal.
+>
+> Före regeln gjorde jag inte provet i mitt repo, eftersom agenten då skickar hela utdraget till modellen. I föreläsningens körning läste agenten filen och svarade 20 kunder.
+>
+> Regeln löser inte allt. Filen ligger kvar i repot och i historiken sedan `39fcd82`, och ett utdrag i ett repo är i ett verkligt fall en personuppgiftsincident som ska rapporteras. Det står under Öppet i `docs/dataskydd.md`.
 
 ### 4 Kan testerna fallera?
 

@@ -50,9 +50,13 @@ export function frakt(summaEfterRabattOre: number): number {
   return FRAKT_ORE;
 }
 
-/** Hur stor del av ett belopp som är moms. Visas på kvittot. */
+/**
+ * Hur stor del av ett belopp som är moms. Visas på kvittot.
+ * Priserna är inklusive moms, så momsen är beloppet gånger 12 delat med 112
+ * (US-2:6, verksamheten punkt 4). 608,00 kr innehåller 65,14 kr i moms.
+ */
 export function momsDel(beloppOre: number): number {
-  return Math.round((beloppOre * MOMS_PROCENT) / 100);
+  return Math.round((beloppOre * MOMS_PROCENT) / (100 + MOMS_PROCENT));
 }
 
 export type Summering = {

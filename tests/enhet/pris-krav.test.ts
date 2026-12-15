@@ -32,11 +32,9 @@ describe('kassens pris plus frakt (US-2:1, US-2:5)', () => {
 });
 
 describe('momsen på kvittot', () => {
-  // Flyttat från e2e-testet "momsen visas på kvittot", med samma förväntade värde: 72,96 kr.
-  // Värdet är dagens beteende (608,00 kr × 12 / 100), inte kravet. Enligt US-2:6 och
-  // verksamheten punkt 4 ska momsen vara 608,00 kr × 12 / 112 = 65,14 kr.
-  // Se risk R7 och TF-14 i docs/teststrategi.md.
-  test('en vegokasse med frakt, 608,00 kr, visar 72,96 kr i moms (dagens beteende)', () => {
-    expect(summera(hittaKasse('vego'), 1, 0).momsOre).toBe(7296);
+  // US-2:6 och verksamheten punkt 4: priserna är inklusive moms, så momsen är
+  // 608,00 kr × 12 / 112 = 65,14 kr. Risk R7 och TF-14 i docs/teststrategi.md.
+  test('en vegokasse med frakt, 608,00 kr, visar 65,14 kr i moms', () => {
+    expect(summera(hittaKasse('vego'), 1, 0).momsOre).toBe(6514);
   });
 });

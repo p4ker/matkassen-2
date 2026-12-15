@@ -32,12 +32,37 @@ export function isoVecka(datum: Date): string {
   return `${dag.getUTCFullYear()}-W${String(nummer).padStart(2, '0')}`;
 }
 
+const SVENSK_TIDSZON = 'Europe/Stockholm';
+
+/** Hur många minuter svensk tid ligger före UTC vid en viss tidpunkt (60 eller 120). */
+function svenskForskjutningMinuter(tidpunkt: Date): number {
+  const delar = new Intl.DateTimeFormat('en-US', {
+    timeZone: SVENSK_TIDSZON,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(tidpunkt);
+  const del = (typ: string) => Number(delar.find((d) => d.type === typ)?.value);
+  const somUtc = Date.UTC(del('year'), del('month') - 1, del('day'), del('hour'), del('minute'));
+  return Math.round((somUtc - Math.floor(tidpunkt.getTime() / 60000) * 60000) / 60000);
+}
+
 /**
  * Bryttiden för en leveransvecka: sista stund att beställa eller avboka.
  * Efter bryttiden skapas plocklistan och köket börjar packa.
+ *
+ * Bryttiden är måndag 00.00.00 svensk tid, samma tidpunkt som plocklistan skapas
+ * (verksamhetens beslut för R1). Tidigare räknades midnatt i UTC, vilket är en
+ * timme för sent på vintern och två på sommaren (incidenten 9 november 2026).
  */
 export function bryttid(vecka: string): Date {
-  return mandagIVecka(vecka);
+  const midnattUtc = mandagIVecka(vecka).getTime();
+  const gissning = new Date(midnattUtc - svenskForskjutningMinuter(new Date(midnattUtc)) * 60000);
+  // Räkna om med förskjutningen vid själva gissningen, ifall den skulle skilja.
+  return new Date(midnattUtc - svenskForskjutningMinuter(gissning) * 60000);
 }
 
 export function arForeBryttid(nu: Date, vecka: string): boolean {

@@ -470,41 +470,121 @@ Listan med regler och föreslagen rättning finns i `docs/karantan.md`. Testerna
 
 ### 5 Incidentanalys
 
+Hela analysen finns i `docs/incident.md`. Tider är svensk tid (UTC+1) med UTC inom parentes.
+
 **Tidslinje:** tidpunkt, tjänst och händelse, med korrelations-id
 
 | Tidpunkt | Tjänst | Händelse | Korrelations-id |
 |---|---|---|---|
-| | | | |
+| sön 22.04–23.40 (21:04–22:40Z) | order | Vanlig drift. Varje bryttidskontroll för W46 loggar `bryttid 2026-11-09T00:00:00.000Z`, alltså 01.00 svensk tid. | req-57aba7 m.fl. |
+| sön 23.41.04 (22:41:04Z) | order | Version 2.14.0 stoppas | drift |
+| sön 23.41.07 (22:41:07Z) | order | Version 2.14.1 startar, "Snabbare utskrift av plocklistan" | drift |
+| sön 23.52–mån 00.05 (22:52–23:05Z) | betalning | 12 timeouts mot bankens gateway, två debiteringar avbryts och api svarar 502 | req-906135, req-d8369e |
+| sön 23.59.13 (22:59:13Z) | order | Sista beställningen före midnatt, b-7457 | req-be5648 |
+| **mån 00.00.00 (23:00:00Z)** | order | **Plocklistan för W46 skapas med 44 beställningar**, den sista är b-7457. Schemat är "måndag 00:00 Europe/Stockholm". | jobb-plocklista-2026-W46 |
+| mån 00.03.44 (23:03:44Z) | api, order, betalning, avisering | k-2118 godtas ("fore_bryttid"), debiteras 2 097 kr och får bekräftelse | req-52240d |
+| **mån 00.11.09 (23:11:09Z)** | api, order, betalning, avisering | **k-2764 godtas, debiteras 459 kr (bet-30599), b-7460 skapas och bekräftelse skickas** | req-f83605 |
+| mån 00.19–00.57 (23:19–23:57Z) | api, order, betalning, avisering | k-2033, k-2907, k-2450, k-2281 och k-2615 godtas på samma sätt | req-fc962e, req-429882, req-9c8d0b, req-1e4146, req-303a45 |
+| mån 00.55.30 (23:55:30Z) | api | `/leveransveckor` erbjuder fortfarande W46 | req-05a3ed |
+| mån 01.04.17 (00:04:17Z) | api, order | Första avvisningen för W46, 409 `BRYTTID_PASSERAD` | req-38f553 |
+| mån 07.00.12 (06:00:12Z) | order | Köket börjar packa 44 kassar | kok |
+| mån 09.12 (08:12Z) | api | Kundtjänst larmar och slår upp de sju beställningarna, som alla finns (200) | req-a2baf3 m.fl. |
+
+Sju kunder drabbades och betalade sammanlagt 7 916 kr för kassar som inte packades.
 
 *Minst tre hypoteser. För var och en: vad i loggarna som bekräftar den och vad som avfärdar den.*
 
 **Hypotes 1**
 
-> *Svar:*
+> *Svar:* Bryttiden räknas som midnatt i UTC, inte svensk tid. **Bekräftad.**
+>
+> **Bekräftar:**
+> - Varje `bryttid_kontroll` för W46 loggar `2026-11-09T00:00:00.000Z`, alltså 01.00 svensk tid. Plocklistan körs "måndag 00:00 Europe/Stockholm", alltså 23:00Z.
+> - Alla sju drabbade fick "fore_bryttid" mellan 23:03 och 23:57Z, efter att plocklistan var skapad.
+> - Den första avvisningen kom först 00:04:17Z (req-38f553).
+> - `/leveransveckor` bytte från W46 till W47 mellan 23:55:30Z (req-05a3ed) och 00:14:30Z (req-d7e17a).
+>
+> **Avfärdar:** ingenting i loggarna.
 
 **Hypotes 2**
 
-> *Svar:*
+> *Svar:* Den nya versionen 2.14.1 ("Snabbare utskrift av plocklistan", driftsatt 22:41:07Z) tappade beställningar. **Falskt spår.**
+>
+> **Bekräftar:** versionen driftsattes samma natt, kort före plocklistan, och ändringen gällde just plocklistan.
+>
+> **Avfärdar:**
+> - Bryttiden var `2026-11-09T00:00:00.000Z` redan med 2.14.0: 21:04:37Z (req-57aba7) och 22:40:54Z (req-9e80bb). Den var densamma med 2.14.1: 22:47:54Z (req-3081dd).
+> - Plocklistan 23:00:00.480Z har `antalBestallningar 44, sistaBestallning b-7457`. Det är 35 beställningar från 2.14.0 och nio från 2.14.1 (b-7449 till b-7457), alltså allt som fanns.
+>
+> Plocklistans schema i 2.14.0 syns inte i loggarna.
 
 **Hypotes 3**
 
-> *Svar:*
+> *Svar:* Timeouts mot bankens gateway gjorde att beställningarna inte kom med. **Falskt spår.**
+>
+> **Bekräftar:** gatewayen hade timeouts 22:52–23:05Z. k-2118 (req-52240d) betalades först på andra försöket.
+>
+> **Avfärdar:**
+> - De andra sex drabbade betalades på första försöket, utan varningar.
+> - Sex beställningar med samma timeout före 23:00Z kom med på plocklistan (b-7451, b-7453, b-7454, b-7455, b-7456, b-7457). Den sista av dem är plocklistans `sistaBestallning`.
+> - De två avbrutna betalningarna (req-906135, req-d8369e) gav 502 och ingen beställning, och de kunderna finns inte bland de sju.
+>
+> En fjärde hypotes, att beställningarna aldrig sparades, avfärdas också. Alla sju har `bestallning_skapad`, och kundtjänsts uppslag 08:12–08:20Z gav 200.
 
 **Grundorsaken, och hur du återskapade felet**
 
-> *Svar:*
+> *Svar:* **Orsaken:** `bryttid()` i `src/leverans.ts` returnerade `mandagIVecka(vecka)`, alltså måndag 00.00 UTC. Plocklistan skapas måndag 00.00 svensk tid. Beställningar godtogs därför en timme efter plocklistan på vintern och två timmar efter på sommaren.
+>
+> **Fem varför:**
+> 1. Köket packade inte kassarna eftersom de saknades på plocklistan.
+> 2. De saknades eftersom ordertjänsten godtog beställningar fram till 01.00.
+> 3. Ordertjänsten gjorde det eftersom gränsen räknades i UTC på ett ställe och i svensk tid på ett annat, utan något som band ihop dem.
+> 4. Det märktes inte eftersom kravet US-1:3 ("söndag kl. 23.59") inte anger någon tidszon.
+> 5. Inget test fångade felet:
+>    - Inget test låg nära gränsen. Kontraktstesterna prövar 01:00Z "så att testet inte beror på exakt var gränsen ligger".
+>    - R1, med värde 9, hade testfallen TF-1 och TF-2, men de skrevs aldrig.
+>
+> **Återskapat** i `tests/enhet/bryttid-incident.test.ts` med fast klocka. Facit kommer från verksamhetens beslut "allt före måndag 00.00.00 svensk tid". k-2764:s beställning kl. 23:11:09Z ska ge `BRYTTID_PASSERAD`, ingen debitering och en tom plocklista. Mot koden som var i drift godtogs den.
+>
+> | | Röda | Gröna |
+> |---|---|---|
+> | Mot koden som var i drift | 6 | 3 |
+> | Efter rättningen | 0 | 9 |
+>
+> De röda var k-2764, W46 i `/leveransveckor`, TF-2, 00.59.59 och två fall på sommartid. Efter rättningen är `npm test` grönt (270), liksom e2e (4 av 4), lint och typecheck.
+>
+> **Rättningen:** `bryttid()` räknar måndag 00.00 i `Europe/Stockholm` med `Intl`. Kontrollerat kring tidsbytena: W14 2026 ger 03-29T22:00Z och W44 2026 ger 10-25T23:00Z.
 
 **Regressionstestet:** nivå, och varför den nivån
 
-> *Svar:*
+> *Svar:* Testet ligger på **enhetsnivå**. Felet sitter i en uträkning: en tidpunkt och en vecka in, ja eller nej ut. Den kan anropas direkt med fast klocka, och gränsen prövas på sekunden utan server, för vintertid (TF-1, TF-2) och sommartid (vecka 28).
+>
+> Testet för k-2764 går genom en riktig `Bestallningar`, där bara betaltjänsten och aviseringen är testdubbletter. Det visar att ingen debitering sker och att beställningen inte hamnar på plocklistan.
+>
+> TF-3, där beställningen och plocklistan möts i servern, är inte skriven ännu.
 
 **Vad som ändrades i riskmatrisen efter incidenten**
 
-> *Svar:*
+> *Svar:* Ändringen står i `docs/incident.md`. `docs/teststrategi.md` är inte uppdaterad.
+>
+> - **R1** (värde 9): felet har inträffat i drift, så sannolikheten är inte längre en bedömning. TF-1 och TF-2 är nu skrivna, plus sommartid och k-2764. TF-3 (integration med plocklistan) återstår.
+> - **R5** (byte mellan sommartid och vintertid, värde 6): kontrollerat för hand för W14 och W44. TF-10 bör skrivas som test.
+> - **Ny risk:** rabattkodernas sista giltiga dag räknas också i UTC (`rabattkoder.ts:33`). HOST10 gäller till 01.00 den 1 januari och SOMMAR15 till 02.00 den 1 september. Sannolikhet 3, konsekvens 1. Felet är inte rättat.
+> - **Ny regel:** en risk med värde 9 får inte stå utan test när en version går i drift. I arbete 2 valdes R9, R10 och R12 (värde 6) före R1.
+>
+> **Varför:** den högsta risken i matrisen var redan rätt beskriven, men den blev aldrig testad. Matrisen gjorde sitt jobb, men urvalet av tester följde den inte.
 
 **Var i repot:** filer och commit
 
 > *Svar:*
+>
+> | Fil | Innehåll | Commit |
+> |---|---|---|
+> | `.claude/agents/felsokare.md` | Subagenten som utredde loggarna utan att läsa `src/` | `7a8251e` |
+> | `tests/enhet/bryttid-incident.test.ts` | Regressionstestet, incheckat före rättningen | `bdd934c` |
+> | `src/leverans.ts` | Rättningen av `bryttid()` | `ea14e4f` |
+> | `docs/incident.md` | Tidslinje, drabbade, hypoteser, fem varför, prov och åtgärder | `06e4daa` |
+> | `incident/` | Larmet och loggarna | |
 
 ### 6 Utvärdering av agenten
 

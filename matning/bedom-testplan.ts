@@ -55,7 +55,9 @@ function lasKorning(fil: string): Korning {
     .split('\n')
     .filter((rad) => rad.trim() !== '')
     .map((rad) => JSON.parse(rad));
-  const resultat = handelser.at(-1) ?? {};
+  // Resultatraden är inte alltid sist: Claude Code kan skriva systemrader
+  // (till exempel task_summary) efter den.
+  const resultat = handelser.filter((h) => h.type === 'result').at(-1) ?? {};
   const verktyg = handelser
     .filter((h) => h.type === 'assistant')
     .flatMap((h) => h.message.content)

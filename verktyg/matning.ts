@@ -28,6 +28,14 @@ type Uppgift = {
   arbetskopia?: boolean | string;
 };
 
+type Resultatrad = {
+  type?: string;
+  subtype?: string;
+  num_turns?: number;
+  duration_ms?: number;
+  total_cost_usd?: number;
+};
+
 const [antalText, urval = ''] = process.argv.slice(2);
 const antal = Number(antalText);
 if (!Number.isInteger(antal) || antal < 1) {
@@ -82,8 +90,22 @@ function kor(uppgift: Uppgift, nr: number): Promise<void> {
     agent.stdout.pipe(fil);
     agent.stdin.end(uppgift.prompt);
     fil.on('close', () => {
-      const sista = readFileSync(sparfil, 'utf8').trim().split('\n').at(-1) ?? '{}';
-      const r = JSON.parse(sista);
+      // Resultatraden är inte alltid sist: Claude Code kan skriva systemrader
+      // (till exempel task_summary) efter den. Leta därför upp den sista
+      // raden med type "result".
+      const r =
+        readFileSync(sparfil, 'utf8')
+          .trim()
+          .split('\n')
+          .flatMap((rad): Resultatrad[] => {
+            try {
+              return [JSON.parse(rad)];
+            } catch {
+              return [];
+            }
+          })
+          .filter((rad) => rad.type === 'result')
+          .at(-1) ?? {};
       const sekunder = Math.round((r.duration_ms ?? 0) / 1000);
       const kostnad = (r.total_cost_usd ?? 0).toFixed(2);
       console.log(

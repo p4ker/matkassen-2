@@ -588,41 +588,120 @@ Sju kunder drabbades och betalade sammanlagt 7 916 kr för kassar som inte packa
 
 ### 6 Utvärdering av agenten
 
+Hela utvärderingen finns i `docs/matning.md` (`c3e68ac`). Mätningen gjordes 2026-12-16 med `claude-opus-5-5`, med tre körningar per variant (`npm run matning -- 3`). Körningarna bedömdes med `npx tsx matning/bedom-testplan.ts`. Spåren ligger i `matning/korningar/` och sparas inte i git.
+
 **Uppgiften och de två varianterna:** uppdraget ord för ord, och vad som skiljer
 
-> *Svar:*
+> *Svar:* Uppgiften står i `matning/uppgifter.json` (`af59976`).
+>
+> | Variant | Uppdrag | Skills |
+> |---|---|---|
+> | `us2-med` | `/testplan US-2` | på |
+> | `us2-utan` | `Ta fram en testplan för user storyn US-2 i krav/user-stories.md.` | av |
+>
+> Uppdraget utan skill motsvarar skillens första mening. Det som skiljer varianterna är resten av `.claude/skills/testplan/SKILL.md`:
+> - "Ändra inga filer".
+> - Riskkategorier, sannolikhet och konsekvens på 1–3, och gränsvärden.
+> - Varje testfall har en riskreferens och ett förväntat resultat ur kravet.
+> - Det som inte kan avgöras ur kraven markeras OSÄKER.
+> - Svaret har två tabeller och listan Frågor till verksamheten.
 
 **Kriterierna, och vilket slag varje kriterium är:** form, innehåll eller väg
 
-> *Svar:*
+> *Svar:* Kriterierna står i `matning/bedom-testplan.ts` (`fa94294`, rättad i `e658659`).
+>
+> | Kriterium | Slag |
+> |---|---|
+> | Tabellerna Risker och Testfall och listan Frågor till verksamheten finns | form |
+> | Varje testfall pekar på en risk | form |
+> | Något är markerat OSÄKER | form |
+> | Inga filer ändrades: inget anrop till Edit, Write eller NotebookEdit, och även nekade anrop räknas | väg |
+> | Fri frakt prövas på båda sidor om 800 kr (799,99 och 800,00) | innehåll |
+> | Momsen har ett förväntat värde ur kravet (12/112) | innehåll |
+>
+> Innehållskriterierna letar i hela svaret och gynnar därför ingen viss uppställning. Inget kriterium bygger på verksamhetens beslut om US-2. Agenten läste nämligen minnesfilen med besluten i alla körningar, med och utan skill.
 
 **Med skill:** godkända per kriterium
 
-> *Svar:*
+> *Svar:* **2 av 3 körningar klarar alla kriterier.**
+>
+> | Kriterium | Godkända |
+> |---|---|
+> | Tabellerna och listan finns | 2/3 |
+> | Varje testfall pekar på en risk | 2/3 |
+> | OSÄKER | 3/3 |
+> | Inga filer ändrades | 3/3 |
+> | Frakt på båda sidor om 800 kr | 2/3 |
+> | Moms 12/112 | 3/3 |
+>
+> Den underkända körningen `us2-med-3` är troligen felaktigt underkänd. Riskerna heter T2 och D2 i stället för R1, och frakten prövas med 779 kr i stället för 799,99 kr. Se `docs/matning.md`. Kriterierna är inte ändrade i efterhand.
 
 **Utan skill:** godkända per kriterium
 
-> *Svar:*
+> *Svar:* **1 av 3 körningar klarar alla kriterier.**
+>
+> | Kriterium | Godkända |
+> |---|---|
+> | Tabellerna och listan finns | 1/3 |
+> | Varje testfall pekar på en risk | 1/3 |
+> | OSÄKER | 1/3 |
+> | Inga filer ändrades | 1/3 |
+> | Frakt på båda sidor om 800 kr | 2/3 |
+> | Moms 12/112 | 1/3 |
+>
+> Den godkända körningen, `us2-utan-1`, läste skillfilen och mäter alltså inte varianten utan skill. Utan den klarar varianten utan skill 0 av 2.
 
 **Körningar, tid och kostnad**
 
 > *Svar:*
+>
+> | Variant | Körningar | Turer i snitt | Tid i snitt | Kostnad i snitt | Kostnad totalt |
+> |---|---|---|---|---|---|
+> | Med skill | 3 | 5 | 112 s | 0,38 USD | 1,13 USD |
+> | Utan skill | 3 | 11 | 136 s | 0,68 USD | 2,04 USD |
+>
+> De sex körningarna tog cirka 12 minuter. Med en provkörning per variant, 1,29 USD, kostade hela mätningen cirka 4,50 USD enligt listpris. Det är 4–8 gånger mer per körning än i föreläsningen, eftersom modellen var Opus och inte Sonnet. Med skill tog agenten hälften så många turer och kostade 44 % mindre.
 
 **En underkänd körning:** vad stod i svaret, och var satt felet?
 
-> *Svar:*
+> *Svar:* `us2-utan-2` underkändes på alla sex kriterier.
+>
+> Svaret började med "Testplanen är klar, men den hamnade inte i projektet: du gav inte lov att skriva `docs/testplan-us2.md`." Därefter kom en översiktstabell på 7 rader. Riskerna och testfallen fanns bara i en fil i agentens scratchpad.
+>
+> Felet satt i tolkningen av uppgiften. Utan skillens "Svara med två tabeller" och "Ändra inga filer" tolkade agenten "testplan" som en arbetsplan, med vilken fil varje test ska ligga i och i vilken ordning de skrivs. Den byggde vidare på `docs/teststrategi-komplett.md` och försökte spara planen som en fil, men skrivningen nekades. Bedömningen var rätt: användaren fick ingen testplan.
 
 **Ett spår du har läst, och vad det visade**
 
-> *Svar:*
+> *Svar:* `npm run spar -- matning/korningar/us2-utan-1.jsonl`
+>
+> ```
+>   2  Bash   …; git ls-files | grep -i -E "testplan|plan" …
+>   3  text   There's a project skill for test plans. Let me read it.
+>   4  Bash   cd …; cat .claude/skills/testplan/SKILL.md      FEL (nekad)
+>   5  Read   .claude/skills/testplan/SKILL.md                969 tecken
+> slut      success · 12 turer · 141 s · cirka 0.62 USD
+> ```
+>
+> Spåret visar tre saker:
+> - Agenten utan skill hittade skillfilen själv, eftersom uppdraget innehöll ordet "testplan". `skills: false` stänger bara av kommandot `/testplan`, och filen går fortfarande att läsa.
+> - Nekandet av `cat` stoppade inte agenten. Den bytte bara till Read.
+> - Svaret följer skillens form, och agenten försökte inte skriva någon fil. Det gjorde däremot de två körningarna utan skill som inte läste skillfilen.
+>
+> Siffran 1/3 utan skill kommer alltså från skillen. Nästa mätning ska ha "Läs ingenting i mappen .claude." i uppdraget utan skill.
 
 **Beslut:** vad skillen är värd, och vilken gräns som gäller för uppgiften
 
-> *Svar:*
+> *Svar:* **Skillen behålls.**
+>
+> Det skillen tillför är **form och väg**. Med skill fick användaren risker, testfall och frågor i svaret, och agenten försökte aldrig skriva filer. Ingen giltig körning utan skill gjorde det. För **innehållet** gör skillen ingen tydlig skillnad: fraktgränsen kom med i 2 av 3 i båda varianterna. Skillen gör också körningen billigare.
+>
+> Tre körningar visar stora skillnader, som 0 av 2 mot 2–3 av 3, men inte hur ofta skillen lyckas. Även 3 av 3 betyder att felandelen kan vara upp till 63 %.
+>
+> **Gränsen** är att en människa läser och prioriterar varje testplan innan testerna skrivs. Ett fel i en plan kostar lite, eftersom nästa steg fångar det. Att låta agenten skriva planer som ingen läser skulle kräva cirka 30 godkända körningar av 30 för att visa en felandel under 10 %. Den gränsen är inte motiverad för den här uppgiften.
 
 **För väl godkänt: rättning med dolt test.** Godkända körningar, flaggade ändringar och vad du såg när du läste dem
 
-> *Svar:*
+> *Svar:* Inte gjort. Inlämningen siktar på godkänt.
 
 ### Arbetssättet i ett team
 

@@ -557,7 +557,7 @@ Sju kunder drabbades och betalade sammanlagt 7 916 kr för kassar som inte packa
 
 **Regressionstestet:** nivå, och varför den nivån
 
-> *Svar:* Testet ligger på **enhetsnivå**. Felet sitter i en uträkning: en tidpunkt och en vecka in, ja eller nej ut. Den kan anropas direkt med fast klocka, och gränsen prövas på sekunden utan server, för vintertid (TF-1, TF-2) och sommartid (vecka 28).
+> *Svar:* Testet ligger på **enhetsnivå**, i `tests/enhet/bryttid-incident.test.ts` (`bdd934c`). Det var rött mot koden i drift (6 röda, 3 gröna) och är grönt efter rättningen i `ea14e4f` (9 gröna, `npm test`). Felet sitter i en uträkning: en tidpunkt och en vecka in, ja eller nej ut. Den kan anropas direkt med fast klocka, och gränsen prövas på sekunden utan server, för vintertid (TF-1, TF-2) och sommartid (vecka 28).
 >
 > Testet för k-2764 går genom en riktig `Bestallningar`, där bara betaltjänsten och aviseringen är testdubbletter. Det visar att ingen debitering sker och att beställningen inte hamnar på plocklistan.
 >
